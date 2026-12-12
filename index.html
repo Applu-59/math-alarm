@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="数学目覚まし" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>数学目覚まし</title>
+</head>
+<body>
+  <div id="app">
+    <!-- アラーム一覧画面 -->
+    <main id="screen-list" class="screen active">
+      <header class="app-header">
+        <h1>⏰ 数学目覚まし</h1>
+        <p class="clock" id="live-clock">--:--:--</p>
+      </header>
+
+      <section class="status-bar" id="status-bar">
+        <span id="status-text">準備中…</span>
+      </section>
+
+      <ul class="alarm-list" id="alarm-list"></ul>
+
+      <button class="fab" id="btn-add" aria-label="アラームを追加">＋</button>
+    </main>
+
+    <!-- アラーム編集画面 -->
+    <section id="screen-edit" class="screen">
+      <header class="edit-header">
+        <button class="btn-text" id="btn-cancel-edit">キャンセル</button>
+        <h2 id="edit-title">アラーム</h2>
+        <button class="btn-text btn-primary" id="btn-save-edit">保存</button>
+      </header>
+
+      <div class="edit-body">
+        <label class="field">
+          <span class="field-label">時刻</span>
+          <input type="time" id="edit-time" required />
+        </label>
+
+        <label class="field">
+          <span class="field-label">ラベル</span>
+          <input type="text" id="edit-label" placeholder="起床" maxlength="30" />
+        </label>
+
+        <div class="field">
+          <span class="field-label">繰り返し</span>
+          <div class="weekdays" id="edit-weekdays">
+            <button type="button" data-day="0">日</button>
+            <button type="button" data-day="1">月</button>
+            <button type="button" data-day="2">火</button>
+            <button type="button" data-day="3">水</button>
+            <button type="button" data-day="4">木</button>
+            <button type="button" data-day="5">金</button>
+            <button type="button" data-day="6">土</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">解除に使う問題</span>
+          <select id="edit-problem-type">
+            <option value="integral">定積分（大学入試レベル）</option>
+            <option value="ode">微分方程式（学部生レベル）</option>
+            <option value="mixed">ミックス（毎回ランダム）</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">正解すべき問題数</span>
+          <select id="edit-problem-count">
+            <option value="1">1 問</option>
+            <option value="2">2 問</option>
+            <option value="3">3 問</option>
+          </select>
+        </label>
+
+        <button class="btn-danger" id="btn-delete-edit" hidden>このアラームを削除</button>
+      </div>
+    </section>
+
+    <!-- アラーム鳴動（解除）画面 -->
+    <section id="screen-ring" class="screen ring">
+      <div class="ring-top">
+        <p class="ring-time" id="ring-time">--:--</p>
+        <p class="ring-label" id="ring-label"></p>
+        <p class="ring-hint">止めるには問題を解いてください</p>
+      </div>
+
+      <div class="ring-problem">
+        <p class="problem-progress" id="problem-progress"></p>
+        <div class="problem-statement" id="problem-statement"></div>
+        <form id="answer-form" autocomplete="off">
+          <input
+            type="text"
+            inputmode="decimal"
+            id="answer-input"
+            placeholder="答えを数値で入力"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+          />
+          <button type="submit" class="btn-answer">解答する</button>
+        </form>
+        <p class="answer-feedback" id="answer-feedback"></p>
+
+        <div class="problem-hint" id="problem-hint" hidden>
+          <span class="hint-badge">💡 ヒント</span>
+          <p id="problem-help-text"></p>
+        </div>
+
+        <div class="answer-reveal" id="answer-reveal" hidden>
+          <span class="reveal-badge">⚠️ 時間切れ</span>
+          <p>正解は <strong id="reveal-value"></strong> です。この値を入力すると止まります。</p>
+        </div>
+
+        <p class="escalation-timer" id="escalation-timer"></p>
+      </div>
+    </section>
+  </div>
+
+  <!-- オーディオ解禁用（iOS対策）の隠しボタンはJSから制御 -->
+  <script src="math.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

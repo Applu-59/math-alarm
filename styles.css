@@ -284,13 +284,27 @@ html, body {
   white-space: pre-wrap;
   margin-bottom: 20px;
   font-variant-numeric: tabular-nums;
+  overflow-x: auto; /* 長い数式が画面幅を超えたら横スクロール */
 }
+/* KaTeX の数式表示を少し大きめに */
+.problem-statement .katex-display {
+  margin: 0;
+  font-size: 1.15em;
+}
+.problem-statement .katex { color: var(--text); }
 #answer-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+.answer-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
 #answer-input {
+  flex: 1;
+  min-width: 0;
   padding: 16px;
   border-radius: 12px;
   border: 1px solid #2c3658;
@@ -299,6 +313,17 @@ html, body {
   font-size: 24px;
   text-align: center;
 }
+.btn-sign, .btn-clear {
+  flex: 0 0 56px;
+  border-radius: 12px;
+  border: 1px solid #2c3658;
+  background: #1b2440;
+  color: var(--text);
+  font-size: 22px;
+  cursor: pointer;
+}
+.btn-sign:active, .btn-clear:active { background: #2c3658; }
+.btn-sign { font-weight: 700; color: var(--accent); }
 .btn-answer {
   padding: 16px;
   border-radius: 12px;

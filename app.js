@@ -30,6 +30,9 @@
   let audioUnlocked = false;
   let oscTimer = null;
   let beepGain = 0.5; // 現在のビープ音量（経過でエスカレーション）
+  let soundNodes = null;   // 連続鳴動用の持続ノード群
+  let soundSchedTimer = null; // パターンを先読みスケジュールするタイマー
+  let soundNextTime = 0;   // 次にスケジュールすべき時刻
 
   // 鳴動中の経過時間管理
   let ringStartMs = 0;        // 鳴動開始時刻
@@ -286,13 +289,32 @@
     const solved = total - remaining + 1;
     $('problem-progress').textContent =
       total > 1 ? `問題 ${solved} / ${total}` : '';
-    $('problem-statement').textContent = p.statement;
+    renderStatement(p);
     // ヒント文は現在の問題のものに差し替える（表示可否は経過時間で制御）
     $('problem-help-text').textContent = p.help;
     $('answer-input').value = '';
     $('answer-input').focus();
     // すでに答え開示フェーズなら、新しい問題の答えを即表示
     refreshReveal();
+  }
+
+  // 問題文を表示する。TeX があり KaTeX が使えれば数式として描画、
+  // だめならプレーンテキストにフォールバック。
+  function renderStatement(p) {
+    const el = $('problem-statement');
+    if (p.tex && window.katex && typeof window.katex.render === 'function') {
+      try {
+        el.textContent = '';
+        window.katex.render(p.tex, el, {
+          displayMode: true,
+          throwOnError: false,
+        });
+        return;
+      } catch (e) {
+        /* 失敗したらプレーン表示へ */
+      }
+    }
+    el.textContent = p.statement;
   }
 
   // 経過時間に応じてヒント／答え表示／音量を更新する
@@ -439,38 +461,89 @@
     audioUnlocked = true;
   }
 
-  function beepOnce() {
-    const ctx = ensureAudio();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume();
-    const now = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'square';
-    // 音量が上がったフェーズではピッチも上げてより耳につく音に
-    const loud = beepGain >= 0.9;
-    o.frequency.setValueAtTime(loud ? 1175 : 880, now);
-    o.frequency.setValueAtTime(loud ? 1319 : 988, now + 0.15);
-    const peak = Math.min(1, beepGain);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(peak, now + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
-    o.connect(g).connect(ctx.destination);
-    o.start(now);
-    o.stop(now + 0.45);
-    // バイブ（対応端末のみ）。大音量フェーズでは強めのパターン。
-    if (navigator.vibrate) navigator.vibrate(loud ? [400, 100, 400] : 300);
-  }
+  // 連続した起きやすいアラーム音を鳴らす。
+  // 2つのオシレータ（わずかにデチューン）を master gain に通し、
+  // 細かい on/off パターンを先読みスケジュールして「ピピピピ…」と途切れず鳴らす。
+  const PULSE_PERIOD = 0.32; // 1パルスの周期（秒）: 短め＝せかす感じ
+  const PULSE_ON = 0.18;     // 鳴っている時間
 
   function startSound() {
     stopSound();
-    beepOnce();
-    oscTimer = setInterval(beepOnce, 1000);
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const master = ctx.createGain();
+    master.gain.value = 0.0001;
+    master.connect(ctx.destination);
+
+    // 主音＋少し高い副音で厚みと耳につきやすさを出す
+    const o1 = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    o1.type = 'sawtooth';
+    o2.type = 'square';
+    o1.connect(master);
+    o2.connect(master);
+    o1.start();
+    o2.start();
+
+    soundNodes = { master, o1, o2 };
+    soundNextTime = ctx.currentTime + 0.05;
+
+    // 先読みでパターンをスケジュール（ブラウザのタイマー誤差に強い）
+    scheduleSound();
+    soundSchedTimer = setInterval(scheduleSound, 120);
+
+    // バイブも鳴動パターンに合わせて（対応端末のみ）
+    pulseVibrate();
+    oscTimer = setInterval(pulseVibrate, 1000);
   }
+
+  function scheduleSound() {
+    const ctx = audioCtx;
+    if (!ctx || !soundNodes) return;
+    const { master, o1, o2 } = soundNodes;
+    const loud = beepGain >= 0.9;
+    const peak = Math.min(1, beepGain);
+    // 大音量フェーズではピッチを上げ、周期も少し詰めて切迫感を出す
+    const base = loud ? 1000 : 760;
+    const hi = loud ? 1500 : 1015;
+
+    const lookahead = ctx.currentTime + 0.3; // 300ms 先まで埋める
+    while (soundNextTime < lookahead) {
+      const t = soundNextTime;
+      // パルスごとに2音を交互のピッチにしてサイレン風のうねりを出す
+      const swap = Math.round(t / PULSE_PERIOD) % 2 === 0;
+      o1.frequency.setValueAtTime(swap ? base : hi, t);
+      o2.frequency.setValueAtTime(swap ? hi : base, t);
+      // 立ち上げ→保持→素早く落とす、を1パルス内で
+      master.gain.setValueAtTime(0.0001, t);
+      master.gain.exponentialRampToValueAtTime(peak, t + 0.02);
+      master.gain.setValueAtTime(peak, t + PULSE_ON - 0.02);
+      master.gain.exponentialRampToValueAtTime(0.0001, t + PULSE_ON);
+      soundNextTime += PULSE_PERIOD;
+    }
+  }
+
+  function pulseVibrate() {
+    if (!navigator.vibrate) return;
+    const loud = beepGain >= 0.9;
+    navigator.vibrate(loud ? [250, 80, 250, 80, 250] : [200, 120, 200]);
+  }
+
   function stopSound() {
-    if (oscTimer) {
-      clearInterval(oscTimer);
-      oscTimer = null;
+    if (soundSchedTimer) { clearInterval(soundSchedTimer); soundSchedTimer = null; }
+    if (oscTimer) { clearInterval(oscTimer); oscTimer = null; }
+    if (soundNodes) {
+      try {
+        const { master, o1, o2 } = soundNodes;
+        const now = audioCtx ? audioCtx.currentTime : 0;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setValueAtTime(0.0001, now);
+        o1.stop(now + 0.05);
+        o2.stop(now + 0.05);
+      } catch (e) { /* 既に停止済みなど */ }
+      soundNodes = null;
     }
     if (navigator.vibrate) navigator.vibrate(0);
   }
@@ -535,6 +608,24 @@
     });
 
     $('answer-form').addEventListener('submit', submitAnswer);
+
+    // ± ボタン: 入力値の符号を反転（iOSの数値キーボードに−が無い対策）
+    $('btn-sign').addEventListener('click', () => {
+      const inp = $('answer-input');
+      let v = inp.value.trim();
+      if (v.startsWith('-')) v = v.slice(1);
+      else if (v.startsWith('−')) v = v.slice(1); // 全角マイナスも剥がす
+      else v = '-' + v;
+      inp.value = v;
+      inp.focus();
+    });
+
+    // ⌫ ボタン: 末尾1文字を削除（長押し相当は不要なので1文字ずつ）
+    $('btn-clear').addEventListener('click', () => {
+      const inp = $('answer-input');
+      inp.value = inp.value.slice(0, -1);
+      inp.focus();
+    });
 
     // 最初のタップ/クリックでオーディオ解禁
     const unlock = () => {

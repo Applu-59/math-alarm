@@ -62,6 +62,7 @@
 
     return {
       statement,
+      tex: `\\int_{${a}}^{${b}} \\left( ${polyToTex(coeffs)} \\right)\\, dx = \\;?`,
       answer,
       help:
         '多項式の定積分です。各項 c·xⁿ を c/(n+1)·x^(n+1) に積分し、' +
@@ -81,6 +82,7 @@
         const answer = c * 2;
         return {
           statement: `∫ from 0 to π of ( ${c}·sin(x) ) dx = ?`,
+          tex: `\\int_{0}^{\\pi} ${c}\\sin x \\, dx = \\;?`,
           answer,
           help: '∫ sin x dx = -cos x。0 から π では (-cos π)-(-cos 0)=1-(-1)=2。係数を掛けます。',
           raw: { kind: 'integral-sin' },
@@ -92,6 +94,7 @@
         const answer = c * 1;
         return {
           statement: `∫ from 0 to π/2 of ( ${c}·cos(x) ) dx = ?`,
+          tex: `\\int_{0}^{\\pi/2} ${c}\\cos x \\, dx = \\;?`,
           answer,
           help: '∫ cos x dx = sin x。0 から π/2 では sin(π/2)-sin(0)=1。係数を掛けます。',
           raw: { kind: 'integral-cos' },
@@ -103,6 +106,7 @@
         const answer = (Math.exp(k) - 1) / k;
         return {
           statement: `∫ from 0 to 1 of ( e^(${k}x) ) dx = ?`,
+          tex: `\\int_{0}^{1} e^{${k}x} \\, dx = \\;?`,
           answer,
           help: '∫ e^(kx) dx = e^(kx)/k。0から1で (e^k − 1)/k。小数で入力してください（誤差±0.01）。',
           raw: { kind: 'integral-exp' },
@@ -114,6 +118,7 @@
         const answer = Math.log(b);
         return {
           statement: `∫ from 1 to ${b} of ( 1/x ) dx = ?`,
+          tex: `\\int_{1}^{${b}} \\frac{1}{x} \\, dx = \\;?`,
           answer,
           help: '∫ 1/x dx = ln|x|。1 から b では ln b。小数で入力してください（誤差±0.01）。',
           raw: { kind: 'integral-ln' },
@@ -142,6 +147,9 @@
           statement:
             `微分方程式 y' = ${k}·y, 初期条件 y(0) = ${y0}。\n` +
             `このとき y(${t1}) の値は？`,
+          tex:
+            `y' = ${texCoef(k)}y,\\quad y(0) = ${y0} \\\\[4pt] ` +
+            `y(${t1}) = \\;?`,
           answer,
           help:
             '変数分離で y = C·e^(kt)。初期条件から C=y0。' +
@@ -159,6 +167,9 @@
           statement:
             `微分方程式 y' = ${a}, 初期条件 y(0) = ${y0}。\n` +
             `このとき y(${t1}) の値は？`,
+          tex:
+            `y' = ${a},\\quad y(0) = ${y0} \\\\[4pt] ` +
+            `y(${t1}) = \\;?`,
           answer,
           help: `y' が定数 a なので y = y0 + a·t。t=${t1} を代入。答えは整数です。`,
           raw: { kind: 'ode-const', a, y0, t1 },
@@ -182,11 +193,18 @@
         const coef = (v) => (Math.abs(v) === 1 ? '' : `${Math.abs(v)}·`);
         const eqMid = sum === 0 ? '' : `${sgn(-sum)}${coef(sum)}y'`;
         const eqEnd = prod === 0 ? '' : `${sgn(prod)}${coef(prod)}y`;
+        // TeX 版の方程式（-sum が y' の係数、prod が y の係数）
+        const texMid = sum === 0 ? '' : ` ${texTerm(-sum, "y'")}`;
+        const texEnd = prod === 0 ? '' : ` ${texTerm(prod, 'y')}`;
         return {
           statement:
             `微分方程式 y'' ${eqMid} ${eqEnd} = 0,\n` +
             `初期条件 y(0) = ${y0}, y'(0) = ${yp0}。\n` +
             `このとき y(1) の値は？`,
+          tex:
+            `y'' ${texMid} ${texEnd} = 0 \\\\[4pt] ` +
+            `y(0) = ${y0},\\; y'(0) = ${yp0} \\\\[4pt] ` +
+            `y(1) = \\;?`,
           answer,
           help:
             `特性方程式 r² ${sgn(-sum)}${coef(sum)}r ${sgn(prod)}${coef(prod)} = 0 の解は r=${r1}, ${r2}。` +
@@ -201,6 +219,42 @@
   // ---- 文字列整形 -----------------------------------------------------
   function sgn(v) {
     return v >= 0 ? '+ ' : '− ';
+  }
+
+  // ---- TeX 整形 -------------------------------------------------------
+  // 係数付き変数（先頭項用）: 2 -> "2", 1 -> "", -1 -> "-"
+  function texCoef(v) {
+    if (v === 1) return '';
+    if (v === -1) return '-';
+    return String(v);
+  }
+  // 符号付きの項（2項目以降用）: (coef, varStr) -> "+ 2y" / "- y" など
+  function texTerm(coef, varStr) {
+    const sign = coef >= 0 ? '+' : '-';
+    const a = Math.abs(coef);
+    const body = a === 1 ? varStr : `${a}${varStr}`;
+    return `${sign} ${body}`;
+  }
+  // 多項式を TeX に（coeffs[k] は x^k の係数）
+  function polyToTex(coeffs) {
+    let out = '';
+    let first = true;
+    for (let k = coeffs.length - 1; k >= 0; k--) {
+      const c = coeffs[k];
+      if (c === 0) continue;
+      const a = Math.abs(c);
+      let base;
+      if (k === 0) base = `${a}`;
+      else if (k === 1) base = `${a === 1 ? '' : a}x`;
+      else base = `${a === 1 ? '' : a}x^{${k}}`;
+      if (first) {
+        out = (c < 0 ? '-' : '') + base;
+        first = false;
+      } else {
+        out += (c < 0 ? ' - ' : ' + ') + base;
+      }
+    }
+    return out === '' ? '0' : out;
   }
   function polyToString(coeffs) {
     // coeffs[k] は x^k の係数

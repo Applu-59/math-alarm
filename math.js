@@ -35,26 +35,34 @@
   }
 
   // ---- 定積分の問題 ---------------------------------------------------
-  // 多項式 ∫_a^b (sum c_k x^k) dx を出題。答えは厳密に計算できる。
+  // 多項式 ∫_a^b (sum c_k x^k) dx を出題。
+  // 答えが「整数」になる係数・区間だけを採用する（汚い小数を出さない方針）。
   function genIntegralPolynomial() {
-    const degree = randInt(1, 3);
-    const coeffs = [];
-    for (let k = 0; k <= degree; k++) {
-      // 最高次は0にしない
-      coeffs.push(k === degree ? nonZero(-4, 5) : randInt(-4, 5));
-    }
-    const a = randInt(-2, 1);
-    const b = a + randInt(1, 3); // b > a を保証
-
-    // 原始関数 F(x) = sum c_k/(k+1) x^(k+1) を評価
-    function F(x) {
-      let s = 0;
+    let coeffs, a, b, answer;
+    for (let tries = 0; tries < 200; tries++) {
+      const degree = randInt(1, 3);
+      coeffs = [];
       for (let k = 0; k <= degree; k++) {
-        s += (coeffs[k] / (k + 1)) * Math.pow(x, k + 1);
+        coeffs.push(k === degree ? nonZero(-4, 5) : randInt(-4, 5));
       }
-      return s;
+      a = randInt(-2, 1);
+      b = a + randInt(1, 3); // b > a を保証
+
+      // 原始関数 F(x) = sum c_k/(k+1) x^(k+1) を評価
+      const F = (x) => {
+        let s = 0;
+        for (let k = 0; k <= coeffs.length - 1; k++) {
+          s += (coeffs[k] / (k + 1)) * Math.pow(x, k + 1);
+        }
+        return s;
+      };
+      answer = F(b) - F(a);
+      // 整数答えのみ採用（丸め誤差を考慮）
+      if (Math.abs(answer - Math.round(answer)) < 1e-9) {
+        answer = Math.round(answer);
+        break;
+      }
     }
-    const answer = F(b) - F(a);
 
     const poly = polyToString(coeffs);
     const statement =
@@ -66,62 +74,46 @@
       answer,
       help:
         '多項式の定積分です。各項 c·xⁿ を c/(n+1)·x^(n+1) に積分し、' +
-        `上端 ${b} と下端 ${a} を代入して差をとります。答えは分数になることがあるので小数で入力してください（例: 1/3 → 0.3333、誤差±0.01まで許容）。`,
+        `上端 ${b} と下端 ${a} を代入して差をとります。答えは整数になります。`,
       raw: { kind: 'integral-poly', coeffs, a, b },
     };
   }
 
-  // ∫_0^? sin / cos / exp などの基本定積分（入試レベル）
+  // 三角関数の基本定積分。答えが「整数」になる端だけを使う方針。
+  // （e や ln の積分は答えが無理数になるため出題しない）
   function genIntegralElementary() {
     const variants = [
       () => {
-        // ∫_0^(π/2) sin(x) dx = 1,  一般化: ∫_0^(kπ/2) ...は難しくなるので固定端
-        const n = randInt(1, 2); // ∫_0^(nπ) sin? など避け、きれいな端に
-        // ∫_0^(π) sin(x) dx = 2 を係数倍
+        // ∫_0^π c·sin(x) dx = c·[-cos x]_0^π = c·(1-(-1)) = 2c
         const c = nonZero(1, 4);
-        const answer = c * 2;
         return {
           statement: `∫ from 0 to π of ( ${c}·sin(x) ) dx = ?`,
-          tex: `\\int_{0}^{\\pi} ${c}\\sin x \\, dx = \\;?`,
-          answer,
-          help: '∫ sin x dx = -cos x。0 から π では (-cos π)-(-cos 0)=1-(-1)=2。係数を掛けます。',
+          tex: `\\int_{0}^{\\pi} ${c === 1 ? '' : c}\\sin x \\, dx = \\;?`,
+          answer: 2 * c,
+          help: '∫ sin x dx = −cos x。0 から π では (−cos π)−(−cos 0)=1−(−1)=2。係数を掛けると答えは整数です。',
           raw: { kind: 'integral-sin' },
         };
       },
       () => {
-        // ∫_0^(π/2) cos(x) dx = 1
+        // ∫_0^(π/2) c·cos(x) dx = c·[sin x]_0^(π/2) = c·1 = c
         const c = nonZero(1, 4);
-        const answer = c * 1;
         return {
           statement: `∫ from 0 to π/2 of ( ${c}·cos(x) ) dx = ?`,
-          tex: `\\int_{0}^{\\pi/2} ${c}\\cos x \\, dx = \\;?`,
-          answer,
-          help: '∫ cos x dx = sin x。0 から π/2 では sin(π/2)-sin(0)=1。係数を掛けます。',
+          tex: `\\int_{0}^{\\pi/2} ${c === 1 ? '' : c}\\cos x \\, dx = \\;?`,
+          answer: c,
+          help: '∫ cos x dx = sin x。0 から π/2 では sin(π/2)−sin(0)=1。係数を掛けると答えは整数です。',
           raw: { kind: 'integral-cos' },
         };
       },
       () => {
-        // ∫_0^1 e^(kx) dx = (e^k - 1)/k
-        const k = nonZero(1, 3);
-        const answer = (Math.exp(k) - 1) / k;
+        // ∫_0^(2π) c·sin(x) dx = 0  （1周期ぶんで打ち消す）
+        const c = nonZero(1, 4);
         return {
-          statement: `∫ from 0 to 1 of ( e^(${k}x) ) dx = ?`,
-          tex: `\\int_{0}^{1} e^{${k}x} \\, dx = \\;?`,
-          answer,
-          help: '∫ e^(kx) dx = e^(kx)/k。0から1で (e^k − 1)/k。小数で入力してください（誤差±0.01）。',
-          raw: { kind: 'integral-exp' },
-        };
-      },
-      () => {
-        // ∫_1^b (1/x) dx = ln b
-        const b = pick([2, 3, 4, 5]);
-        const answer = Math.log(b);
-        return {
-          statement: `∫ from 1 to ${b} of ( 1/x ) dx = ?`,
-          tex: `\\int_{1}^{${b}} \\frac{1}{x} \\, dx = \\;?`,
-          answer,
-          help: '∫ 1/x dx = ln|x|。1 から b では ln b。小数で入力してください（誤差±0.01）。',
-          raw: { kind: 'integral-ln' },
+          statement: `∫ from 0 to 2π of ( ${c}·sin(x) ) dx = ?`,
+          tex: `\\int_{0}^{2\\pi} ${c === 1 ? '' : c}\\sin x \\, dx = \\;?`,
+          answer: 0,
+          help: '∫ sin x dx = −cos x。0 から 2π では −cos(2π)−(−cos 0)=−1−(−1)=0。1周期ぶんなので答えは 0 です。',
+          raw: { kind: 'integral-sin0' },
         };
       },
     ];
@@ -129,35 +121,17 @@
   }
 
   function genIntegral() {
-    // 70% 多項式、30% 初等関数
-    return Math.random() < 0.6 ? genIntegralPolynomial() : genIntegralElementary();
+    // 55% 多項式、45% 三角関数
+    return Math.random() < 0.55 ? genIntegralPolynomial() : genIntegralElementary();
   }
 
   // ---- 微分方程式の問題 -----------------------------------------------
   // 解いた上で「ある点での値」を数値で答えさせる。
   function genODE() {
+    // いずれも「答えが整数」になる微分方程式だけを出題する。
+    // （指数関数 e^(kt) を含む解は無理数になるため出題しない）
     const variants = [
-      // 1階線形・変数分離: y' = k y, y(0)=y0  ->  y(t)=y0 e^(kt)。y(t1)を問う
-      () => {
-        const k = nonZero(-2, 2);
-        const y0 = nonZero(1, 5);
-        const t1 = randInt(1, 2);
-        const answer = y0 * Math.exp(k * t1);
-        return {
-          statement:
-            `微分方程式 y' = ${k}·y, 初期条件 y(0) = ${y0}。\n` +
-            `このとき y(${t1}) の値は？`,
-          tex:
-            `y' = ${texCoef(k)}y,\\quad y(0) = ${y0} \\\\[4pt] ` +
-            `y(${t1}) = \\;?`,
-          answer,
-          help:
-            '変数分離で y = C·e^(kt)。初期条件から C=y0。' +
-            `よって y(t)=y0·e^(kt)。t=${t1} を代入。小数で入力（誤差±0.01）。`,
-          raw: { kind: 'ode-exp', k, y0, t1 },
-        };
-      },
-      // y' = a,  y(0)=y0 (最も易しい) : y(t)=y0+a t
+      // 1) y' = a, y(0)=y0  ->  y(t)=y0 + a·t（答えは整数）
       () => {
         const a = nonZero(-4, 5);
         const y0 = randInt(-3, 5);
@@ -171,45 +145,54 @@
             `y' = ${a},\\quad y(0) = ${y0} \\\\[4pt] ` +
             `y(${t1}) = \\;?`,
           answer,
-          help: `y' が定数 a なので y = y0 + a·t。t=${t1} を代入。答えは整数です。`,
+          help: `y' が定数 ${a} なので y = y0 + ${a}·t。t=${t1} を代入すると整数になります。`,
           raw: { kind: 'ode-const', a, y0, t1 },
         };
       },
-      // 2階定数係数（実二重でない相異実根）: y'' - (r1+r2) y' + r1 r2 y = 0
-      // 一般解 y=A e^(r1 t)+B e^(r2 t)。y(0),y'(0)から定数決定、y(t1)を問う。
+      // 2) y' = 2a·t, y(0)=y0  ->  y(t)=y0 + a·t²（答えは整数）
       () => {
-        let r1 = nonZero(-2, 2);
-        let r2 = nonZero(-2, 2);
-        while (r2 === r1) r2 = nonZero(-2, 2); // 相異実根
-        const sum = r1 + r2;
-        const prod = r1 * r2;
-        const y0 = randInt(1, 3);
-        const yp0 = randInt(-2, 3);
-        // A + B = y0 ;  A r1 + B r2 = yp0
-        const A = (yp0 - y0 * r2) / (r1 - r2);
-        const B = y0 - A;
-        const t1 = 1;
-        const answer = A * Math.exp(r1 * t1) + B * Math.exp(r2 * t1);
-        const coef = (v) => (Math.abs(v) === 1 ? '' : `${Math.abs(v)}·`);
-        const eqMid = sum === 0 ? '' : `${sgn(-sum)}${coef(sum)}y'`;
-        const eqEnd = prod === 0 ? '' : `${sgn(prod)}${coef(prod)}y`;
-        // TeX 版の方程式（-sum が y' の係数、prod が y の係数）
-        const texMid = sum === 0 ? '' : ` ${texTerm(-sum, "y'")}`;
-        const texEnd = prod === 0 ? '' : ` ${texTerm(prod, 'y')}`;
+        const a = nonZero(-3, 3);
+        const y0 = randInt(-3, 5);
+        const t1 = randInt(1, 3);
+        const slope = 2 * a; // y' の係数
+        const answer = y0 + a * t1 * t1;
         return {
           statement:
-            `微分方程式 y'' ${eqMid} ${eqEnd} = 0,\n` +
-            `初期条件 y(0) = ${y0}, y'(0) = ${yp0}。\n` +
-            `このとき y(1) の値は？`,
+            `微分方程式 y' = ${slope}·t, 初期条件 y(0) = ${y0}。\n` +
+            `このとき y(${t1}) の値は？`,
           tex:
-            `y'' ${texMid} ${texEnd} = 0 \\\\[4pt] ` +
-            `y(0) = ${y0},\\; y'(0) = ${yp0} \\\\[4pt] ` +
-            `y(1) = \\;?`,
+            `y' = ${slope}t,\\quad y(0) = ${y0} \\\\[4pt] ` +
+            `y(${t1}) = \\;?`,
           answer,
           help:
-            `特性方程式 r² ${sgn(-sum)}${coef(sum)}r ${sgn(prod)}${coef(prod)} = 0 の解は r=${r1}, ${r2}。` +
-            ' 一般解 y=A·e^(r1 t)+B·e^(r2 t) を初期条件で決め、t=1 を代入。小数で入力（誤差±0.01）。',
-          raw: { kind: 'ode-2nd', r1, r2, y0, yp0, t1 },
+            `右辺を積分すると y = y0 + (${slope}/2)·t² = y0 + ${a}·t²。` +
+            `t=${t1} を代入すると整数になります。`,
+          raw: { kind: 'ode-linear-t', slope, y0, t1 },
+        };
+      },
+      // 3) y'' = c（定数）, y(0)=y0, y'(0)=yp0  ->  y(t)=y0 + yp0·t + (c/2)·t²
+      //    c を偶数にして t=t1 で整数になるよう調整
+      () => {
+        const half = nonZero(-2, 2); // c/2
+        const c = 2 * half;
+        const y0 = randInt(-2, 4);
+        const yp0 = randInt(-3, 4);
+        const t1 = randInt(1, 3);
+        const answer = y0 + yp0 * t1 + half * t1 * t1;
+        return {
+          statement:
+            `微分方程式 y'' = ${c},\n` +
+            `初期条件 y(0) = ${y0}, y'(0) = ${yp0}。\n` +
+            `このとき y(${t1}) の値は？`,
+          tex:
+            `y'' = ${c} \\\\[4pt] ` +
+            `y(0) = ${y0},\\; y'(0) = ${yp0} \\\\[4pt] ` +
+            `y(${t1}) = \\;?`,
+          answer,
+          help:
+            `2回積分して y = y0 + y'(0)·t + (${c}/2)·t² = ${y0} + ${yp0}·t + ${half}·t²。` +
+            `t=${t1} を代入すると整数になります。`,
+          raw: { kind: 'ode-2nd-const', c, y0, yp0, t1 },
         };
       },
     ];

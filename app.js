@@ -637,9 +637,32 @@
 
   // ---- Service Worker 登録 -------------------------------------------
   function registerSW() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker
+      .register('sw.js')
+      .then((reg) => {
+        // 新しいSWが見つかったら、インストール完了時に切り替えを促す
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              nw.postMessage('skipWaiting');
+            }
+          });
+        });
+        // 既存SWがある場合も更新チェックを促す
+        reg.update();
+      })
+      .catch(() => {});
+
+    // 新SWが制御を取ったら一度だけリロードして最新を反映
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
   }
 
   // ---- 初期化 --------------------------------------------------------
